@@ -1,0 +1,228 @@
+// river.js — dunia Sungai Lete: langit malam, bulan, air, tebing, dermaga,
+// karang dan pusaran. Semua yang mengalir (rintangan & dermaga) dibuat di sini
+// sebagai mesh Three.js dan digerakkan oleh main.js.
+import { CFG, BABAK } from './config.js';
+
+// RNG deterministik (mulberry32) agar ?shot= sama selalu memberi frame yang sama.
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const MAT = {
+  water: null, bank: null, bankTop: null, rock: null, wood: null, woodDark: null,
+  lantern: null, ghost: null, ghostDim: null, whirl: null, foam: null,
+  wall: null, moon: null, star: null, dockGlow: null,
+};
+
+function materials() {
+  if (MAT.water) return MAT;
+  MAT.water = new THREE.MeshStandardMaterial({ color: 0x0d2f52, roughness: 0.55, metalness: 0.25, emissive: 0x0a2a4a, emissiveIntensity: 0.35 });
+  MAT.bank = new THREE.MeshStandardMaterial({ color: 0x1d2b1a, roughness: 1 });
+  MAT.bankTop = new THREE.MeshStandardMaterial({ color: 0x2c4426, roughness: 1 });
+  MAT.rock = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.95, flatShading: true });
+  MAT.wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 });
+  MAT.woodDark = new THREE.MeshStandardMaterial({ color: 0x4a3018, roughness: 0.9 });
+  MAT.lantern = new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 2.2 });
+  MAT.ghost = new THREE.MeshStandardMaterial({ color: 0x9ff5ff, emissive: 0x54e0ff, emissiveIntensity: 1.6, transparent: true, opacity: 0.92 });
+  MAT.ghostDim = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, emissive: 0x8fb8ff, emissiveIntensity: 0.9, transparent: true, opacity: 0.8 });
+  MAT.whirl = new THREE.MeshStandardMaterial({ color: 0x04101f, roughness: 0.2, metalness: 0.7 });
+  MAT.foam = new THREE.MeshBasicMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.75 });
+  MAT.wall = new THREE.MeshStandardMaterial({ color: 0x241a2e, roughness: 1, flatShading: true });
+  MAT.moon = new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false });
+  MAT.star = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+  MAT.dockGlow = new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb020, emissiveIntensity: 1.8 });
+  return MAT;
+}
+
+export function makeGhost(scale = 1, dim = false) {
+  const m = materials();
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.55 * scale, 1.5 * scale, 10), dim ? m.ghostDim : m.ghost);
+  body.position.y = 0.75 * scale;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.42 * scale, 12, 10), dim ? m.ghostDim : m.ghost);
+  head.position.y = 1.7 * scale;
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x06222e });
+  const eL = new THREE.Mesh(new THREE.SphereGeometry(0.07 * scale, 6, 6), eyeMat);
+  eL.position.set(-0.15 * scale, 1.75 * scale, 0.36 * scale);
+  const eR = eL.clone(); eR.position.x = 0.15 * scale;
+  g.add(body, head, eL, eR);
+  g.userData.baseY = 0;
+  return g;
+}
+
+export class River {
+  constructor(scene) {
+    this.scene = scene;
+    this.babak = 0;
+    const m = materials();
+    scene.background = new THREE.Color(BABAK[0].sky);
+    scene.fog = new THREE.Fog(BABAK[0].sky, BABAK[0].fog[0], BABAK[0].fog[1]);
+
+    // Bulan besar yang tenggelam + halo (fog:false agar tidak ditelan kabut).
+    // Kamera menunduk 33°: langit yang terlihat hanyalah pita cakrawala — bulan
+    // harus rendah (y≈2) agar masuk frame, bukan tinggi di langit.
+    this.moon = new THREE.Mesh(new THREE.CircleGeometry(6, 32), m.moon);
+    this.moon.position.set(-30, 2, -95);
+    this.moonHalo = new THREE.Mesh(new THREE.CircleGeometry(9.5, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.18, fog: false }));
+    this.moonHalo.position.copy(this.moon.position).z += 0.5;
+    scene.add(this.moon, this.moonHalo);
+
+    // Bintang: pita cakrawala (y rendah, jauh) — bintang "tinggi" tak pernah
+    // masuk frame kamera yang menunduk ini.
+    const starGeo = new THREE.BufferGeometry();
+    const r = rng(7); const pos = [];
+    for (let i = 0; i < 260; i++) pos.push((r() - 0.5) * 220, -4 + r() * 10, -70 - r() * 60);
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.stars = new THREE.Points(starGeo, m.star);
+    scene.add(this.stars);
+
+    // Air: bidang panjang yang "mengalir" lewat garis arus yang bergerak.
+    this.water = new THREE.Mesh(new THREE.PlaneGeometry(90, 220), m.water);
+    this.water.rotation.x = -Math.PI / 2;
+    this.water.position.set(0, -0.4, -40);
+    scene.add(this.water);
+
+    // Garis arus (busa tipis) yang mengalir ke arah kamera.
+    this.currents = [];
+    const cr = rng(21);
+    for (let i = 0; i < 46; i++) {
+      const len = 2 + cr() * 5;
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(0.14, len),
+        new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.16 + cr() * 0.2 }));
+      line.rotation.x = -Math.PI / 2;
+      line.position.set((cr() - 0.5) * 26, -0.28, -90 + cr() * 110);
+      line.userData.speed = 1 + cr();
+      this.currents.push(line); scene.add(line);
+    }
+
+    // Tebing kiri-kanan + pepohonan gelap.
+    this.banks = [];
+    for (const side of [-1, 1]) {
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(26, 2.4, 220), m.bank);
+      bank.position.set(side * (CFG.RIVER_HALF[0] + 13), -0.2, -40);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(26, 0.4, 220), m.bankTop);
+      top.position.set(side * (CFG.RIVER_HALF[0] + 13), 1.1, -40);
+      scene.add(bank, top); this.banks.push(bank, top);
+      const tr = rng(31 + (side > 0 ? 5 : 0));
+      for (let i = 0; i < 16; i++) {
+        const tree = new THREE.Mesh(new THREE.ConeGeometry(1.4 + tr() * 1.2, 4 + tr() * 4, 7),
+          new THREE.MeshStandardMaterial({ color: 0x0e2412, roughness: 1 }));
+        tree.position.set(side * (CFG.RIVER_HALF[0] + 4 + tr() * 18), 2.6, -95 + tr() * 110);
+        scene.add(tree); this.banks.push(tree);
+      }
+    }
+    // Dinding ngarai babak 3 (disembunyikan sampai babak 3).
+    this.gorgeWalls = [];
+    for (const side of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(4, 26, 220), m.wall);
+      wall.position.set(side * (CFG.RIVER_HALF[2] + 2), 10, -40);
+      wall.visible = false;
+      scene.add(wall); this.gorgeWalls.push(wall);
+    }
+
+    // Cahaya: bulan (directional) + lentera feri (point, dipindah ferry.js).
+    const moonLight = new THREE.DirectionalLight(0xcfd8ff, 0.85);
+    moonLight.position.set(-20, 30, -30);
+    scene.add(moonLight);
+    scene.add(new THREE.AmbientLight(0x33415e, 0.9));
+    this.moonLight = moonLight;
+  }
+
+  setBabak(i) {
+    this.babak = i;
+    const b = BABAK[i];
+    this.scene.background.setHex(b.sky);
+    this.scene.fog.color.setHex(b.sky);
+    this.scene.fog.near = b.fog[0]; this.scene.fog.far = b.fog[1];
+    this.water.material.color.setHex(b.water);
+    const half = CFG.RIVER_HALF[i];
+    for (const wall of this.gorgeWalls) wall.visible = (i === 2);
+    // Tebing mengikuti lebar sungai.
+    this.banks.forEach((obj, idx) => {
+      if (obj.geometry.type === 'BoxGeometry' && obj.geometry.parameters.depth === 220) {
+        const side = obj.position.x > 0 ? 1 : -1;
+        obj.position.x = side * (half + 13);
+      }
+    });
+  }
+
+  /** Karang: kerucut batu gelap yang menjorok dari air. */
+  createRock(x, z, seed) {
+    const m = materials(); const r = rng(seed);
+    const g = new THREE.Group();
+    const s = 1.6 + r() * 1.6;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), m.rock);
+    rock.position.y = 0.4; rock.scale.y = 0.75 + r() * 0.5;
+    rock.rotation.set(r() * 3, r() * 3, r() * 3);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(s * 0.55, s * 1.1, 6), m.rock);
+    tip.position.y = s * 0.9;
+    g.add(rock, tip);
+    g.position.set(x, 0, z);
+    g.userData = { kind: 'rock', radius: s * 1.05, grazed: false, seed };
+    this.scene.add(g);
+    return g;
+  }
+
+  /** Pusaran: cakram gelap berputar + cincin busa. */
+  createWhirl(x, z) {
+    const m = materials();
+    const g = new THREE.Group();
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(3.1, 28), m.whirl);
+    disc.rotation.x = -Math.PI / 2; disc.position.y = -0.22;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.22, 8, 28), m.foam);
+    ring.rotation.x = -Math.PI / 2; ring.position.y = -0.18;
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.16, 8, 24), m.foam);
+    ring2.rotation.x = -Math.PI / 2; ring2.position.y = -0.16;
+    g.add(disc, ring, ring2);
+    g.position.set(x, 0, z);
+    g.userData = { kind: 'whirl', radius: 3.0, hurtRadius: 1.7, edgeBonus: false, spin: 0 };
+    this.scene.add(g);
+    return g;
+  }
+
+  /** Dermaga kayu di tepi sungai + tiang lentera. `side` -1 kiri / +1 kanan. */
+  createDock(side, z) {
+    const m = materials();
+    const half = CFG.RIVER_HALF[this.babak];
+    const g = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.35, 2.6), m.wood);
+    deck.position.y = 0.15;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.6, 8), m.woodDark);
+    post.position.set(2.2, 1.3, -0.9);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), m.lantern);
+    lamp.position.set(2.2, 2.8, -0.9);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.22 }));
+    glow.position.copy(lamp.position);
+    // Papan penanda arah tujuan: panah menyala ke seberang.
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.1, 1.1), m.dockGlow);
+    sign.position.set(-2.2 * side, 1.0, 0.9);
+    g.add(deck, post, lamp, glow, sign);
+    g.position.set(side * (half - 0.4), 0, z);
+    g.userData = { kind: 'dock', side, spirit: null, lamp, glow };
+    this.scene.add(g);
+    return g;
+  }
+
+  update(dt, scroll, time) {
+    // Garis arus mengalir ke arah kamera mengikuti kecepatan dunia.
+    for (const line of this.currents) {
+      line.position.z += scroll * line.userData.speed * dt;
+      if (line.position.z > 20) {
+        line.position.z = -95;
+        line.position.x = (Math.random() - 0.5) * (CFG.RIVER_HALF[this.babak] * 2 - 2);
+      }
+    }
+    // Bulan perlahan tenggelam seiring malam berjalan.
+    this.moon.position.y = Math.max(-3, 2 - time * 0.03);
+    this.moonHalo.position.y = this.moon.position.y;
+    this.moonHalo.position.z = this.moon.position.z + 0.5;
+  }
+}

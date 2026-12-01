@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PENYEBERANG TERAKHIR: Sungai Lete</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #070b22; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #hud { position: fixed; inset: 0; pointer-events: none; font-family: Arial, Helvetica, sans-serif; color: #fff; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* Bar atas: nyawa kiri, skor tengah, wave kanan. */
+  #hud-top { display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 18px 0; }
+  .hud-box {
+    background: rgba(2, 6, 20, 0.72); border: 2px solid rgba(255, 255, 255, 0.35);
+    border-radius: 10px; padding: 8px 14px; font-weight: 900;
+    text-shadow: 0 2px 0 #000, 0 0 12px rgba(0,0,0,0.9);
+  }
+  #hud-lives { font-size: 30px; color: #ff5b6e; letter-spacing: 2px; }
+  #hud-lives-label { font-size: 15px; color: #fff; letter-spacing: 1px; }
+  #hud-score-wrap { text-align: center; background: rgba(2, 6, 20, 0.72); border: 2px solid rgba(255, 210, 122, 0.6); border-radius: 12px; padding: 4px 26px 8px; }
+  #hud-score-label { font-size: 15px; font-weight: 900; letter-spacing: 6px; color: #ffd27a; }
+  #hud-score { font-size: 52px; font-weight: 900; line-height: 1; color: #fff; text-shadow: 0 3px 0 #000, 0 0 18px rgba(255, 210, 122, 0.55); }
+  #hud-best { font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #bcd6ff; margin-top: 2px; }
+  #hud-wave-wrap { text-align: right; }
+  #hud-wave { font-size: 30px; color: #7df3ff; letter-spacing: 1px; }
+  #hud-babak { font-size: 14px; color: #ffe9a8; letter-spacing: 1px; margin-top: 2px; }
+
+  /* Bar kedua: manifest, penumpang, kecepatan. */
+  #hud-sub { display: flex; justify-content: center; gap: 12px; margin-top: 8px; font-size: 16px; font-weight: 800; letter-spacing: 1px; }
+  #hud-sub span { background: rgba(2, 6, 20, 0.72); border: 2px solid rgba(255,255,255,0.28); border-radius: 8px; padding: 5px 12px; text-shadow: 0 2px 0 #000; }
+  #hud-manifest.manifest-glow { color: #ffe9a8; border-color: #ffd23d; box-shadow: 0 0 18px rgba(255, 210, 61, 0.8); }
+
+  #hud-event {
+    margin: 10px auto 0; max-width: 76%; text-align: center; font-size: 17px; font-weight: 700;
+    color: #ffe9a8; text-shadow: 0 2px 0 #000, 0 0 10px rgba(0,0,0,0.9); min-height: 22px;
+  }
+  #hud-flash {
+    position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(0.9);
+    font-size: 44px; font-weight: 900; letter-spacing: 2px; color: #fff; opacity: 0;
+    text-shadow: 0 3px 0 #000, 0 0 24px rgba(0,0,0,0.9); transition: opacity 0.15s, transform 0.15s;
+    white-space: nowrap;
+  }
+  #hud-flash.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #hud-flash.gain { color: #8dff9e; }
+  #hud-flash.hurt { color: #ff5b6e; }
+  #hud-flash.babak { color: #7df3ff; font-size: 40px; }
+
+  #hud-passengers { position: absolute; left: 18px; bottom: 52px; display: flex; flex-direction: column; gap: 6px; }
+  .pax {
+    background: rgba(2, 6, 20, 0.78); border: 2px solid rgba(125, 243, 255, 0.55); border-radius: 8px;
+    padding: 5px 12px; font-size: 15px; font-weight: 800; text-shadow: 0 2px 0 #000;
+  }
+  .pax-name { color: #9ff5ff; }
+  .pax-dest { color: #ffd27a; margin-left: 10px; font-size: 13px; letter-spacing: 1px; }
+  #hud-hint {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    font-size: 14px; font-weight: 700; letter-spacing: 1px; color: #dfe9ff;
+    background: rgba(2, 6, 20, 0.66); border-radius: 8px; padding: 6px 14px; text-shadow: 0 2px 0 #000;
+    white-space: nowrap;
+  }
+
+  /* Layar judul / game over / fajar. */
+  #hud-screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #hud-screen:empty { display: none; }
+  .screen-panel {
+    max-width: 640px; margin: 0 20px; text-align: center; pointer-events: auto; cursor: pointer;
+    background: rgba(3, 7, 24, 0.88); border: 3px solid #ffd27a; border-radius: 18px;
+    padding: 28px 36px 24px; box-shadow: 0 0 60px rgba(0,0,0,0.8);
+  }
+  .screen-panel.over { border-color: #ff5b6e; }
+  .screen-panel.dawn { border-color: #ffb347; background: rgba(40, 16, 8, 0.9); }
+  .screen-kicker { font-size: 15px; font-weight: 900; letter-spacing: 5px; color: #7df3ff; }
+  .screen-panel.over .screen-kicker { color: #ff5b6e; }
+  .screen-panel h1 { font-size: 58px; line-height: 0.95; margin: 10px 0 12px; color: #fff; text-shadow: 0 4px 0 #000; letter-spacing: 2px; }
+  .screen-story { font-size: 18px; line-height: 1.45; color: #e8f0ff; margin: 0 0 10px; }
+  .screen-how, .screen-ctrl { font-size: 15px; line-height: 1.5; color: #c9d8f5; margin: 6px 0; }
+  .screen-cause { font-size: 20px; font-weight: 900; color: #ff8b98; margin: 4px 0 2px; }
+  .screen-score-label { font-size: 15px; font-weight: 900; letter-spacing: 6px; color: #ffd27a; margin: 10px 0 0; }
+  .screen-score { font-size: 64px; font-weight: 900; line-height: 1; color: #fff; margin: 2px 0 8px; text-shadow: 0 4px 0 #000, 0 0 26px rgba(255, 210, 122, 0.6); }
+  .screen-meta { font-size: 15px; font-weight: 700; color: #bcd6ff; letter-spacing: 1px; margin: 4px 0 12px; }
+  .screen-cta { font-size: 17px; font-weight: 900; letter-spacing: 2px; color: #8dff9e; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="PENYEBERANG TERAKHIR: kemudikan feri arwah di Sungai Lete, jemput arwah di dermaga dan antar ke seberang"></canvas>
+<div id="hud"></div>
+<p id="status" role="status" aria-live="polite"></p>
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

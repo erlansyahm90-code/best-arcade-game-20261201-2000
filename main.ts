@@ -1,12 +1,12 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// PENYEBERANG TERAKHIR: Sungai Lete — a best-arcade-game entry (Node 22, standard library only):
+// the game is this directory's game/ folder, plain static files a desktop browser loads offline
+// (game/index.html and its ES modules, Three.js vendored under game/vendor/, no network request),
+// and the program hands it in. It copies game/ and screenshots/ from beside this file to /output
+// and writes /output/dossier.json, the summary the judge reads, with the vendored make.fun library
+// (./vendor/makefun-game.ts). The game: a 3D arcade river crossing — steer the last ferryman across
+// the Sungai Lete, ferrying passengers through waves of hazards, with a title screen, score, lives
+// and waves, game over and restart. Its 4 screenshots live in screenshots/ (the first by name is
+// the cover) — run it to hand the whole entry in.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

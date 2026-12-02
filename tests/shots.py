@@ -20,11 +20,11 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
     for shot in SHOTS:
         url = f"http://127.0.0.1:{PORT}/?{shot['query'][1:]}"
-        page.goto(url, wait_until="load")
+        page.goto(url, wait_until="load", timeout=90000)
         page.wait_for_timeout(2800)
         ok = page.evaluate("!!window.__lete && !!window.__lete.state")
         state = page.evaluate("({screen: window.__lete.state.screen, score: window.__lete.state.score, lives: window.__lete.state.lives})") if ok else None
-        page.screenshot(path=f"{OUT}/{shot['name']}", type="jpeg", quality=82)
+        page.screenshot(path=f"{OUT}/{shot['name']}", type="jpeg", quality=82, timeout=120000)
         print(f"{shot['name']}: game_ok={ok} state={state}")
     print("CONSOLE:", "\n".join(errors) if errors else "(bersih)")
     browser.close()

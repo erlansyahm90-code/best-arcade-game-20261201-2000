@@ -20,14 +20,14 @@ export const CFG = {
   BOOST_COOLDOWN: 4.0,              // detik
   // Nyawa & skor
   LIVES: 3,
-  SCORE_PICKUP: 100,
-  SCORE_DELIVERY: 500,
+  SCORE_PICKUP: 1000,
+  SCORE_DELIVERY: 5000,
   FULL_FERRY_MULT: 2,                // tarif berlipat saat feri penuh 4 arwah
-  SCORE_GRAZE: 250,                   // NYARIS: lewat <1 m dari karang tanpa menabrak
+  SCORE_GRAZE: 2500,                  // NYARIS: lewat <1 m dari karang tanpa menabrak
   GRAZE_DIST: 3.1,                   // jarak pusat-ke-pusat yang masih dihitung nyaris
-  SCORE_WHIRL_EDGE: 150,
+  SCORE_WHIRL_EDGE: 1500,
   GRAZE_CHAIN_MAX: 5,                // rantai NYARIS beruntun melipat bonus (x1..x5), putus saat tertabrak             // memotong tepi pusaran = shortcut berbayar
-  WAVE_BONUS: 1000,                   // bonus tiap wave naik
+  WAVE_BONUS: 10000,                  // bonus tiap wave naik
   // Manifest: malam ini tinggal 12 arwah terakhir dari 100 (88 sudah diantar
   // sebelum permainan dimulai). Arwah ke-100 = SANG PENYEBERANG sendiri.
   MANIFEST_START: 88,
@@ -68,7 +68,7 @@ export const SPIRITS = [
 ];
 
 export const BABAK = [
-  { name: 'DERMAGA SENJA', sub: 'arus pelan • arwah pertama naik', fog: [70, 160], sky: 0x0a1230, water: 0x0d2f52 },
-  { name: 'ARUS TENGAH', sub: 'karang rapat • pusaran • kabut', fog: [34, 95], sky: 0x070b22, water: 0x0a2438 },
-  { name: 'BULAN TENGGELAM', sub: 'ngarai sempit • arus deras', fog: [46, 120], sky: 0x120a24, water: 0x12203c },
+  { name: 'DERMAGA SENJA', sub: 'arus pelan • arwah pertama naik', fog: [70, 160], sky: 0x0e1a3d, water: 0x154e80 },
+  { name: 'ARUS TENGAH', sub: 'karang rapat • pusaran • kabut', fog: [34, 95], sky: 0x0b1330, water: 0x0d3860 },
+  { name: 'BULAN TENGGELAM', sub: 'ngarai sempit • arus deras', fog: [46, 120], sky: 0x1a1030, water: 0x1a2f58 },
 ];

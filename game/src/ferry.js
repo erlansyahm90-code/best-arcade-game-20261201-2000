@@ -2,6 +2,7 @@
 // Satu-satunya modul yang tahu bentuk feri dan cara ia bergerak di atas air.
 import { CFG } from './config.js';
 import { makeGhost } from './river.js';
+import { makeTag } from './signs.js';
 
 export class Ferry {
   constructor(scene) {
@@ -13,8 +14,8 @@ export class Ferry {
     this.invuln = 0;        // detik kebal sesudah tabrakan
     this.group = new THREE.Group();
 
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 0.85 });
-    const hullDark = new THREE.MeshStandardMaterial({ color: 0x3c2712, roughness: 0.9 });
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x77502a, roughness: 0.85 });
+    const hullDark = new THREE.MeshStandardMaterial({ color: 0x54381a, roughness: 0.9 });
     // Lambung: kotak panjang dengan haluan meruncing (dua kerucut).
     const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 6.4), hullMat);
     hull.position.y = 0.45;
@@ -39,6 +40,12 @@ export class Ferry {
     this.light = new THREE.PointLight(0xffb347, 1.3, 20, 1.6);
     this.light.position.set(0, 3.2, -3.4);
     this.group.add(hull, bow, stern, cabin, roof, lampPost, this.lamp, this.lampGlow, this.light);
+    // Papan manifest melayang di atas lentera haluan: siapa di feri dan ke
+    // dermaga mana — dibaca di dalam adegan, menggantikan chip overlay lama.
+    this.tag = makeTag(1.28, [{ text: 'FERI KOSONG', size: 36, color: '#ffe9a8' }]);
+    this.tag.position.set(0, 4.3, -3.2);
+    this.tag.visible = false;
+    this.group.add(this.tag);
     // Tempat duduk arwah di geladak (4 slot).
     this.seats = [];
     for (let i = 0; i < 4; i++) {
@@ -49,6 +56,20 @@ export class Ferry {
     this.group.position.set(0, 0, this.z);
     scene.add(this.group);
     this.ghosts = [];   // mesh arwah yang sedang menumpang
+  }
+
+  /**
+   * Isi papan manifest feri. items: ['LARAS→KANAN', ...] atau null/kosong
+   * untuk menyembunyikan papan (feri kosong tidak perlu papan).
+   */
+  setTag(items) {
+    if (!items || items.length === 0) { this.tag.visible = false; return; }
+    const lines = [{ text: `DI FERI ${items.length}/4`, size: 34, color: '#7df3ff' }];
+    for (let i = 0; i < items.length; i += 2) {
+      lines.push({ text: items.slice(i, i + 2).join('  ·  '), size: 38, color: '#fff3d6' });
+    }
+    this.tag.userData.setLines(lines);
+    this.tag.visible = true;
   }
 
   /** Lebar efektif feri membesar saat penuh (risiko-skor: feri penuh = lebih lebar). */
@@ -103,5 +124,6 @@ export class Ferry {
   reset() {
     this.x = 0; this.tilt = 0; this.invuln = 0; this.group.visible = true;
     for (const g of [...this.ghosts]) this.alightGhost(0);
+    this.setTag(null);
   }
 }

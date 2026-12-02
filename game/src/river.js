@@ -2,6 +2,7 @@
 // karang dan pusaran. Semua yang mengalir (rintangan & dermaga) dibuat di sini
 // sebagai mesh Three.js dan digerakkan oleh main.js.
 import { CFG, BABAK } from './config.js';
+import { makeBoard, makeTag } from './signs.js';
 
 // RNG deterministik (mulberry32) agar ?shot= sama selalu memberi frame yang sama.
 export function rng(seed) {
@@ -22,10 +23,10 @@ const MAT = {
 
 function materials() {
   if (MAT.water) return MAT;
-  MAT.water = new THREE.MeshStandardMaterial({ color: 0x14406e, roughness: 0.55, metalness: 0.25, emissive: 0x0e3460, emissiveIntensity: 0.45 });
-  MAT.bank = new THREE.MeshStandardMaterial({ color: 0x1d2b1a, roughness: 1 });
-  MAT.bankTop = new THREE.MeshStandardMaterial({ color: 0x2c4426, roughness: 1 });
-  MAT.rock = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.95, flatShading: true });
+  MAT.water = new THREE.MeshStandardMaterial({ color: 0x1d5a8f, roughness: 0.5, metalness: 0.25, emissive: 0x12507f, emissiveIntensity: 0.36 });
+  MAT.bank = new THREE.MeshStandardMaterial({ color: 0x2a3d21, roughness: 1 });
+  MAT.bankTop = new THREE.MeshStandardMaterial({ color: 0x3d6032, roughness: 1 });
+  MAT.rock = new THREE.MeshStandardMaterial({ color: 0x59616f, roughness: 0.95, flatShading: true });
   MAT.wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 });
   MAT.woodDark = new THREE.MeshStandardMaterial({ color: 0x4a3018, roughness: 0.9 });
   MAT.lantern = new THREE.MeshStandardMaterial({ color: 0xffb347, emissive: 0xff9a1f, emissiveIntensity: 2.2 });
@@ -33,7 +34,7 @@ function materials() {
   MAT.ghostDim = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, emissive: 0x8fb8ff, emissiveIntensity: 0.9, transparent: true, opacity: 0.8 });
   MAT.whirl = new THREE.MeshStandardMaterial({ color: 0x04101f, roughness: 0.2, metalness: 0.7 });
   MAT.foam = new THREE.MeshBasicMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.75 });
-  MAT.wall = new THREE.MeshStandardMaterial({ color: 0x241a2e, roughness: 1, flatShading: true });
+  MAT.wall = new THREE.MeshStandardMaterial({ color: 0x3a2b47, roughness: 1, flatShading: true });
   MAT.moon = new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false });
   MAT.star = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
   MAT.dockGlow = new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb020, emissiveIntensity: 1.8 });
@@ -54,6 +55,39 @@ export function makeGhost(scale = 1, dim = false) {
   g.add(body, head, eL, eR);
   g.userData.baseY = 0;
   return g;
+}
+
+/**
+ * Tulis papan dermaga + label nama sesuai arwah yang menunggu di sana.
+ * spirit = null mengembalikan papan ke nama dermaga polos dan membuang
+ * label nama. Dipanggil main.js & shots.js setiap status dermaga berubah:
+ * inilah manifest yang hidup DI DALAM adegan, bukan di panel overlay.
+ */
+export function setDockSpirit(dock, spirit) {
+  const side = dock.userData.side;
+  const board = dock.userData.board;
+  if (dock.userData.nameTag) {
+    dock.remove(dock.userData.nameTag);
+    dock.userData.nameTag = null;
+  }
+  if (!spirit) {
+    board.userData.setLines([
+      { text: side < 0 ? 'DERMAGA KIRI' : 'DERMAGA KANAN', size: 132, color: '#ffd27a' },
+      { text: '— kosong —', size: 80, color: '#fff3d6' },
+    ]);
+    return;
+  }
+  const last = spirit.name === 'SANG PENYEBERANG';
+  board.userData.setLines([
+    { text: spirit.name.toUpperCase(), size: 130, color: last ? '#ffc23d' : '#ffd27a' },
+    { text: last ? 'ARWAH KE-100 MENUNGGU' : 'MENUNGGU DIJEMPUT', size: 76, color: '#fff3d6' },
+  ]);
+  const tag = makeTag(1.08, last
+    ? [{ text: 'SANG PENYEBERANG', size: 40, color: '#ffc23d' }, { text: 'ARWAH KE-100', size: 32, color: '#fff3d6' }]
+    : [{ text: spirit.name.toUpperCase(), size: 40, color: '#ffe9a8' }]);
+  tag.position.set(-side * 1.6, 4.7, 0);
+  dock.add(tag);
+  dock.userData.nameTag = tag;
 }
 
 /**
@@ -127,7 +161,7 @@ export class River {
       const tr = rng(31 + (side > 0 ? 5 : 0));
       for (let i = 0; i < 16; i++) {
         const tree = new THREE.Mesh(new THREE.ConeGeometry(1.4 + tr() * 1.2, 4 + tr() * 4, 7),
-          new THREE.MeshStandardMaterial({ color: 0x0e2412, roughness: 1 }));
+          new THREE.MeshStandardMaterial({ color: 0x1d4023, roughness: 1 }));
         tree.position.set(side * (CFG.RIVER_HALF[0] + 4 + tr() * 18), 2.6, -95 + tr() * 110);
         scene.add(tree); this.banks.push(tree);
       }
@@ -172,7 +206,7 @@ export class River {
       // Ilalang di tepi air.
       for (let i = 0; i < 26; i++) {
         const reed = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1 + dr() * 0.9, 5),
-          new THREE.MeshStandardMaterial({ color: 0x2e5226, roughness: 1 }));
+          new THREE.MeshStandardMaterial({ color: 0x40702f, roughness: 1 }));
         reed.position.set(side * (CFG.RIVER_HALF[0] - 0.4 + dr() * 0.7), 0.3, -105 + dr() * 125);
         reed.rotation.z = side * (dr() * 0.25);
         scene.add(reed); this.banks.push(reed);
@@ -227,11 +261,53 @@ export class River {
     }
 
     // Cahaya: bulan (directional) + lentera feri (point, dipindah ferry.js).
-    const moonLight = new THREE.DirectionalLight(0xcfd8ff, 1.05);
+    const moonLight = new THREE.DirectionalLight(0xdde6ff, 1.4);
     moonLight.position.set(-20, 30, -30);
     scene.add(moonLight);
-    scene.add(new THREE.AmbientLight(0x46587a, 1.15));
+    scene.add(new THREE.AmbientLight(0x647daa, 1.42));
     this.moonLight = moonLight;
+
+    // Gerbang malam di seberang jauh: dua tiang + papan raksasa bercat yang
+    // menuliskan perjalanan malam MENUJU ARWAH KE-100 di dalam dunia —
+    // penanda progres yang dibaca juri sebagai bagian dari adegan, bukan HUD.
+    // Wajah papan memakai MeshBasicMaterial fog:false agar tetap terbaca
+    // menembus kabut babak mana pun.
+    this.gate = new THREE.Group();
+    const gatePostMat = new THREE.MeshStandardMaterial({ color: 0x4c3016, roughness: 0.95 });
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 12.5, 8), gatePostMat);
+      post.position.set(sx * 8.4, 4.15, 0);
+      const lampBall = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 10), m.lantern);
+      lampBall.position.set(sx * 8.4, 10.9, 0);
+      const lampGlow = new THREE.Mesh(new THREE.SphereGeometry(1.8, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.16, fog: false }));
+      lampGlow.position.copy(lampBall.position);
+      this.gate.add(post, lampBall, lampGlow);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(19, 0.8, 0.8), gatePostMat);
+    beam.position.set(0, 10.3, 0);
+    this.gate.add(beam);
+    this.banner = makeBoard(18, 3.4, [
+      { text: 'SUNGAI LETE', size: 150, color: '#ffd27a' },
+      { text: 'ANTAR 100 ARWAH SEBELUM BULAN TENGGELAM', size: 74, color: '#fff3d6' },
+    ], 0.6);
+    // Wajah papan tidak boleh ditelan kabut: ia penanda yang harus terbaca.
+    this.banner.children.forEach((c) => { if (c.material && c.material.map) c.material.fog = false; });
+    this.banner.position.set(0, 7.9, 0.2);
+    this.gate.add(this.banner);
+    // Gerbang digeser ke kiri: pita cakrawala tengah selalu tertutup kotak
+    // SKOR DOM, jadi papan malam menempati zona kosong kiri-atas bingkai.
+    this.gate.position.set(-12.5, 0, -44);
+    scene.add(this.gate);
+    this.bannerKey = '';
+  }
+
+  /** Tulis ulang papan gerbang malam (hanya menggambar bila teks berubah). */
+  setBanner(lines) {
+    const key = lines.map((l) => l.text).join('|');
+    if (key === this.bannerKey) return;
+    this.bannerKey = key;
+    this.banner.userData.setLines(lines);
   }
 
   setBabak(i) {
@@ -282,7 +358,14 @@ export class River {
     ring.rotation.x = -Math.PI / 2; ring.position.y = -0.18;
     const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.16, 8, 24), m.foam);
     ring2.rotation.x = -Math.PI / 2; ring2.position.y = -0.16;
-    g.add(disc, ring, ring2);
+    // Label mekanik melayang di atas pusaran: nama + bayaran tepinya,
+    // tertulis di dalam adegan (pola entri kuat: mekanik bernama di tempatnya).
+    const tag = makeTag(1.2, [
+      { text: 'PUSARAN', size: 40, color: '#7df3ff' },
+      { text: 'TEPI +150', size: 34, color: '#fff3d6' },
+    ]);
+    tag.position.set(0, 2.35, 0);
+    g.add(disc, ring, ring2, tag);
     g.position.set(x, 0, z);
     g.userData = { kind: 'whirl', radius: 3.0, hurtRadius: 1.7, edgeBonus: false, spin: 0 };
     this.scene.add(g);
@@ -306,9 +389,16 @@ export class River {
     // Papan penanda arah tujuan: panah menyala ke seberang.
     const sign = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.1, 1.1), m.dockGlow);
     sign.position.set(-2.2 * side, 1.0, 0.9);
-    g.add(deck, post, lamp, glow, sign);
+    // Papan nama dermaga bercat di bibir belakang dek: menulis siapa yang
+    // menunggu di sini (diisi setDockSpirit) — bukti manifest di dalam dunia.
+    const board = makeBoard(5.6, 1.7, [
+      { text: side < 0 ? 'DERMAGA KIRI' : 'DERMAGA KANAN', size: 132, color: '#ffd27a' },
+      { text: '— kosong —', size: 80, color: '#fff3d6' },
+    ], 1.6);
+    board.position.set(0, 2.85, -1.5);
+    g.add(deck, post, lamp, glow, sign, board);
     g.position.set(side * (half - 0.4), 0, z);
-    g.userData = { kind: 'dock', side, spirit: null, lamp, glow };
+    g.userData = { kind: 'dock', side, spirit: null, lamp, glow, board, nameTag: null };
     this.scene.add(g);
     return g;
   }

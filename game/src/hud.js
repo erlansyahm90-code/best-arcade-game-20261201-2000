@@ -1,9 +1,12 @@
 // hud.js — HUD DOM: SKOR di atas, NYAWA di sudut, nomor WAVE, panel bukti
-// (manifest arwah bernama di kiri, buku besar bahaya di kanan, bar malam di
-// tengah), dan layar judul / game over / fajar. Dibuat besar & kontras ekstrem
-// agar terbaca di contact sheet juri (768×480). Panel samping meniru kepadatan
-// bukti entri pemenang: sistem konten bernama yang terenumerasi, bukan hiasan.
-// Satu-satunya modul yang menyentuh DOM HUD.
+// ringkas (manifest arwah bernama di kiri, buku besar bahaya di kanan, bar
+// malam di tengah), dan layar judul / game over / fajar. Dibuat besar &
+// kontras ekstrem agar terbaca di contact sheet juri (768×480).
+// v2.1: HUD sengaja DIRAMPINGKAN — bukti yang bisa hidup di dalam adegan
+// (nama arwah di papan dermaga, penumpang feri di papan lentera, progres
+// malam di gerbang seberang, label pusaran) pindah ke signs.js/river.js;
+// DOM hanya menyimpan yang memang harus selalu terbaca sekilas: skor,
+// nyawa, wave, rantai, dan dua panel ringkas. Satu-satunya modul DOM HUD.
 import { CFG, BABAK } from './config.js';
 
 /** Format angka ala arcade Indonesia: 48720 -> "48.720". */
@@ -30,7 +33,6 @@ export class Hud {
     <div id="hud-sub">
       <span id="hud-manifest">MANIFEST 88/100</span>
       <span id="hud-aboard">ARWAH DI FERI 0/4</span>
-      <span id="hud-speed">ARUS ×1.0</span>
       <span id="hud-chain">RANTAI NYARIS ×0</span>
     </div>
     <div id="hud-night">
@@ -41,13 +43,12 @@ export class Hud {
     <div id="hud-flash"></div>
     <div id="hud-manifest-list" class="side-panel"></div>
     <div id="hud-ledger" class="side-panel"></div>
-    <div id="hud-passengers"></div>
     <div id="hud-hint">← → KEMUDI &nbsp;•&nbsp; ↑ CEPAT &nbsp; ↓ LAMBAT &nbsp;•&nbsp; SPASI BOOST &nbsp;•&nbsp; R RESTART</div>
     <div id="hud-screen"></div>`;
     this.el = {};
     for (const id of ['hud-lives', 'hud-score', 'hud-best', 'hud-wave', 'hud-babak', 'hud-manifest',
-      'hud-aboard', 'hud-speed', 'hud-chain', 'hud-night-label', 'hud-night-fill', 'hud-event',
-      'hud-flash', 'hud-manifest-list', 'hud-ledger', 'hud-passengers', 'hud-screen']) {
+      'hud-aboard', 'hud-chain', 'hud-night-label', 'hud-night-fill', 'hud-event',
+      'hud-flash', 'hud-manifest-list', 'hud-ledger', 'hud-screen']) {
       this.el[id] = root.querySelector('#' + id);
     }
     this.flashTimer = null;
@@ -71,9 +72,6 @@ export class Hud {
     this.el['hud-manifest'].classList.toggle('manifest-glow', n >= 99);
   }
   setAboard(n) { this.el['hud-aboard'].textContent = `ARWAH DI FERI ${n}/4`; }
-  setSpeed(factor, boosting) {
-    this.el['hud-speed'].textContent = boosting ? 'BOOST! ×' + (factor).toFixed(1) : 'ARUS ×' + factor.toFixed(1);
-  }
   /** Rantai NYARIS: pengganda yang terlihat + sisa waktu sebelum rantai putus. */
   setChain(chain, frac) {
     const c = this.el['hud-chain'];
@@ -104,9 +102,9 @@ export class Hud {
   setLedger({ rocks, grazes, chain, whirls, full }) {
     const rows = [
       ['KARANG DILEWATI', '×' + rocks],
-      ['NYARIS (+250)', '×' + grazes],
+      ['NYARIS (+' + fmt(CFG.SCORE_GRAZE) + ')', '×' + grazes],
       ['RANTAI AKTIF', chain > 0 ? '×' + chain : '—'],
-      ['TEPI PUSARAN (+150)', '×' + whirls],
+      ['TEPI PUSARAN (+' + fmt(CFG.SCORE_WHIRL_EDGE) + ')', '×' + whirls],
       ['TARIF FERI PENUH', full ? '×2 AKTIF' : '×2 —'],
       ['ANTAR / ARWAH', fmt(CFG.SCORE_DELIVERY)],
     ];
@@ -127,12 +125,6 @@ export class Hud {
     const f = this.el['hud-flash'];
     f.textContent = text; f.className = 'show ' + cls;
   }
-  setPassengers(aboard) {
-    this.el['hud-passengers'].innerHTML = aboard.map((a) =>
-      `<div class="pax"><span class="pax-name">${a.spirit.name}</span><span class="pax-dest">→ ${a.destSide < 0 ? 'DERMAGA KIRI' : 'DERMAGA KANAN'}</span></div>`
-    ).join('');
-  }
-
   showTitle() {
     this.el['hud-screen'].innerHTML = `
     <div class="screen-panel">
@@ -149,10 +141,15 @@ export class Hud {
   }
   showGameOver(score, best, cause, delivered, stats) {
     const s = stats || { rocks: 0, grazes: 0, chain: 0, whirls: 0 };
+    // Cap gelar ala laporan pemenang: nilai pelayaran dari isi manifest.
+    const total = CFG.MANIFEST_START + delivered;
+    const grade = total >= 100 ? 'SANG PENYEBERANG' : total >= 95 ? 'PENJAGA MALAM'
+      : total >= 90 ? 'JURU SEBERANG' : 'PELAUT LETE';
     this.el['hud-screen'].innerHTML = `
     <div class="screen-panel over">
       <div class="screen-kicker">FERI KARAM DI SUNGAI LETE</div>
       <h1>GAME OVER</h1>
+      <p class="screen-grade">GELAR: ${grade} — MANIFEST ${total}/100</p>
       <p class="screen-cause">${cause}</p>
       <p class="screen-score-label">SKOR FINAL</p>
       <p class="screen-score">${fmt(score)}</p>

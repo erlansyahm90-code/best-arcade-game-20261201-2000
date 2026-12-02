@@ -1,7 +1,8 @@
 // main.js — loop utama PENYEBERANG TERAKHIR: state machine, tabrakan, skor,
 // kamera, dan pengikat semua modul. Satu-satunya modul yang tahu urutan frame.
 import { CFG, BABAK } from './config.js';
-import { River, addDockCrowd } from './river.js';
+import { River, addDockCrowd, setDockSpirit } from './river.js';
+import { makeTag } from './signs.js';
 import { Ferry } from './ferry.js';
 import { Passengers } from './passengers.js';
 import { Director } from './waves.js';
@@ -110,7 +111,32 @@ function manifestRows() {
     }
   }
   for (const s of pax.deliveredNames.slice(-2)) rows.push({ name: s.name, story: s.story, status: 'done' });
-  return rows.slice(0, 8);
+  return rows.slice(0, 5);
+}
+
+/** Nama pendek untuk papan feri: 'Mbak Laras' -> 'LARAS'. */
+function shortName(name) {
+  if (name === 'SANG PENYEBERANG') return 'PENYEBERANG';
+  const parts = name.split(' ');
+  return parts[parts.length - 1].toUpperCase();
+}
+
+/** Papan manifest DI ATAS FERI (dalam adegan): siapa menumpang & tujuannya. */
+function updateFerryTag() {
+  ferry.setTag(pax.aboard.map((a) => `${shortName(a.spirit.name)}→${a.destSide < 0 ? 'KIRI' : 'KANAN'}`));
+}
+
+/** Papan gerbang malam di seberang (dalam adegan): progres menuju arwah ke-100. */
+function updateBanner() {
+  const pct = Math.round((state.delivered / CFG.SPIRITS_TO_WIN) * 100);
+  const final = state.delivered >= CFG.SPIRITS_TO_WIN - 1;
+  river.setBanner([
+    { text: `MALAM ${pct}%`, size: 150, color: '#ffd27a' },
+    {
+      text: final ? 'ARWAH KE-100: SANG PENYEBERANG MENUNGGU' : `${BABAK[director.babak].name} — MENUJU ARWAH KE-100`,
+      size: 72, color: '#fff3d6',
+    },
+  ]);
 }
 
 function syncHud() {
@@ -119,7 +145,6 @@ function syncHud() {
   hud.setWave(director.wave, director.babak);
   hud.setManifest(state.delivered);
   hud.setAboard(pax.aboard.length);
-  hud.setPassengers(pax.aboard);
   hud.setChain(state.chain, state.chainTimer / CHAIN_WINDOW);
   hud.setNight(state.delivered, director.babak);
   hud.setManifestList(manifestRows(), state.delivered);
@@ -127,6 +152,8 @@ function syncHud() {
     rocks: state.rocksPassed, grazes: state.grazes, chain: state.chain,
     whirls: state.whirls, full: pax.aboard.length >= CFG.MAX_ABOARD,
   });
+  updateFerryTag();
+  updateBanner();
 }
 
 function addScore(n, label) {
@@ -134,6 +161,29 @@ function addScore(n, label) {
   hud.setScore(state.score, state.best);
   if (label) hud.flash(label, 'gain');
 }
+
+// ---- Popup skor melayang DI DALAM dunia (pola pemenang: callout menempel
+// di titik aksi, membawa nama mekanik + angka) — sprite yang naik perlahan
+// lalu memudar. `hold` membekukannya untuk adegan poster (?shot=). ----
+const popups = [];
+function spawnPopup(x, y, z, lines, hold = false) {
+  const s = makeTag(1.5, lines, { fog: false });
+  s.position.set(x, y, z);
+  scene.add(s);
+  popups.push({ s, t: 0, hold });
+  return s;
+}
+function updatePopups(dt) {
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const p = popups[i];
+    if (p.hold) continue;
+    p.t += dt;
+    p.s.position.y += dt * 1.7;
+    p.s.material.opacity = Math.max(0, 1 - p.t / 1.25);
+    if (p.t >= 1.25) { scene.remove(p.s); popups.splice(i, 1); }
+  }
+}
+const fmtId = (n) => n.toLocaleString('id-ID');
 
 function gameOver(cause) {
   state.screen = 'over';
@@ -173,6 +223,7 @@ function spawnDock(side) {
     g.userData.spirit = spirit;
     g.userData.ghostMesh = ghost;
   }
+  setDockSpirit(g, spirit);
   // Penanda panah: menyala bila dermaga ini tujuan arwah di feri.
   const marker = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 4),
     new THREE.MeshBasicMaterial({ color: 0xffd27a }));
@@ -219,7 +270,6 @@ function updatePlay(dt) {
   }
   const boosting = state.boostTime > 0;
   const scroll = CFG.SCROLL_BASE * state.speedFactor * (boosting ? CFG.BOOST_MULT : 1);
-  hud.setSpeed(state.speedFactor * (boosting ? CFG.BOOST_MULT : 1), boosting);
 
   // Kemudi (menjawab di frame yang sama).
   ferry.babak = director.babak;
@@ -286,6 +336,10 @@ function updatePlay(dt) {
       state.grazes += 1;
       addScore(CFG.SCORE_GRAZE * state.chain,
         state.chain > 1 ? `NYARIS ×${state.chain}! +${CFG.SCORE_GRAZE * state.chain}` : `NYARIS! +${CFG.SCORE_GRAZE}`);
+      spawnPopup(g.position.x, 2.7, g.position.z, [
+        { text: '+' + fmtId(CFG.SCORE_GRAZE * state.chain), size: 46, color: '#8dff9e' },
+        { text: 'NYARIS ×' + state.chain, size: 32, color: '#fff3d6' },
+      ]);
       syncHud();
       audio.graze();
     }
@@ -313,6 +367,10 @@ function updatePlay(dt) {
       g.userData.edgeBonus = true;
       state.whirls += 1;
       addScore(CFG.SCORE_WHIRL_EDGE, `POTONG PUSARAN +${CFG.SCORE_WHIRL_EDGE}`);
+      spawnPopup(g.position.x, 3.0, g.position.z, [
+        { text: '+' + fmtId(CFG.SCORE_WHIRL_EDGE), size: 46, color: '#7df3ff' },
+        { text: 'TEPI PUSARAN', size: 32, color: '#fff3d6' },
+      ]);
       state.boostTime = Math.max(state.boostTime, 0.6);
       audio.whirl();
     }
@@ -338,7 +396,11 @@ function updatePlay(dt) {
         hud.setScore(state.score, state.best);
         hud.setManifest(state.delivered);
         hud.setAboard(pax.aboard.length);
-        hud.setPassengers(pax.aboard);
+        updateFerryTag();
+        spawnPopup(g.position.x, 3.4, g.position.z, [
+          { text: '+' + fmtId(CFG.SCORE_DELIVERY * (full ? CFG.FULL_FERRY_MULT : 1) * arrived.length), size: 46, color: '#ffd27a' },
+          { text: full ? 'TARIF PENUH ×2' : 'ANTAR SAMPAI', size: 32, color: '#fff3d6' },
+        ]);
         audio.deliver();
         const last = arrived[arrived.length - 1];
         hud.flash(last.name === 'SANG PENYEBERANG'
@@ -354,9 +416,14 @@ function updatePlay(dt) {
         if (ferry.boardGhost(spirit) && pax.board(spirit, g.userData.side)) {
           if (g.userData.ghostMesh) { g.remove(g.userData.ghostMesh); g.userData.ghostMesh = null; }
           g.userData.spirit = null;
+          setDockSpirit(g, null);
           addScore(CFG.SCORE_PICKUP, `${spirit.name} NAIK +${CFG.SCORE_PICKUP}`);
+          spawnPopup(g.position.x, 3.4, g.position.z, [
+            { text: '+' + fmtId(CFG.SCORE_PICKUP), size: 46, color: '#ffe9a8' },
+            { text: 'NAIK: ' + shortName(spirit.name), size: 32, color: '#fff3d6' },
+          ]);
           hud.setAboard(pax.aboard.length);
-          hud.setPassengers(pax.aboard);
+          updateFerryTag();
           hud.event(`${spirit.name} naik — ${spirit.story}. Tujuan: ${pax.destFor(g.userData.side) < 0 ? 'DERMAGA KIRI' : 'DERMAGA KANAN'}.`);
           audio.pickup();
         }
@@ -389,6 +456,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   state.time += dt;
+  updatePopups(dt);
 
   if (state.screen === 'play') {
     // Jeda (P) ditangani di sini agar bisa dinyalakan/dimatikan saat updatePlay berhenti.
@@ -409,7 +477,7 @@ function frame(now) {
   } else if (state.screen === 'ending') {
     // Fajar: langit memanas dari ungu malam ke jingga.
     state.dawnT = Math.min(1, (state.dawnT || 0) + dt * 0.25);
-    const c = new THREE.Color(0x120a24).lerp(new THREE.Color(0xff9a52), state.dawnT);
+    const c = new THREE.Color(0x1a1030).lerp(new THREE.Color(0xff9a52), state.dawnT);
     scene.background.copy(c);
     scene.fog.color.copy(c);
     river.update(dt, 1.0, state.time);
@@ -443,7 +511,7 @@ window.addEventListener('resize', () => {
 // ---- mode screenshot deterministik: ?shot=cover|graze|gorge|over ----
 if (SHOT) {
   state.frozen = true;
-  stageShot(SHOT, SEED, { scene, river, ferry, pax, director, hud, state, rocks, whirls, docks, spawnRock, spawnWhirl, spawnDock, syncHud });
+  stageShot(SHOT, SEED, { scene, river, ferry, pax, director, hud, state, rocks, whirls, docks, spawnRock, spawnWhirl, spawnDock, spawnPopup, syncHud });
 } else {
   hud.showTitle();
   syncHud();

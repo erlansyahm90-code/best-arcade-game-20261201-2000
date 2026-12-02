@@ -1,9 +1,16 @@
 // shots.js — adegan screenshot deterministik (?shot=cover|graze|gorge|over).
 // BUKAN komposit: tiap adegan menata dunia nyata game (mesh, HUD, skor yang
-// sama dengan yang dimainkan) lalu membekukannya untuk ditangkap headless.
-// Seed yang sama selalu memberi frame yang sama.
+// sama skalanya dengan yang dimainkan) lalu membekukannya untuk ditangkap
+// headless. Seed yang sama selalu memberi frame yang sama.
+//
+// v2: adegan disusun sebagai POSTER, bukan tangkapan acak — kamera feri tetap,
+// panel bukti (manifest + buku besar bahaya + bar malam) terisi penuh, angka
+// besar hasil skala skor baru, dan satu momen klimaks bernama per frame:
+// cover = feri PENUH di rantai NYARIS ×4; graze = rantai maksimum ×5;
+// gorge = arwah ke-100 menyala emas; over = karam dengan rincian statistik.
 import { CFG, SPIRITS } from './config.js';
 import { Passengers } from './passengers.js';
+import { addDockCrowd } from './river.js';
 
 function clearWorld(ctx) {
   for (const arr of [ctx.rocks, ctx.whirls, ctx.docks]) {
@@ -22,7 +29,7 @@ function placeWhirl(ctx, x, z) {
   ctx.whirls.push(g);
   return g;
 }
-function placeDock(ctx, side, z, spirit) {
+function placeDock(ctx, side, z, spirit, crowdSeed) {
   const g = ctx.river.createDock(side, z);
   if (spirit) {
     const ghost = Passengers.waitingGhost(spirit);
@@ -31,6 +38,7 @@ function placeDock(ctx, side, z, spirit) {
     g.userData.spirit = spirit;
     g.userData.ghostMesh = ghost;
   }
+  addDockCrowd(g, 2, crowdSeed || 700);
   const marker = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 4),
     new THREE.MeshBasicMaterial({ color: 0xffd27a }));
   marker.rotation.x = Math.PI; marker.position.set(0, 4.4, 0);
@@ -46,6 +54,18 @@ function boardAboard(ctx, spirit, boardSide) {
   ctx.pax.board(spirit, boardSide);
 }
 
+/**
+ * Tata status manifest malam ini agar panel kiri bercerita utuh:
+ * siapa sudah diantar, siapa menunggu berikutnya, siapa yang terakhir.
+ */
+function stageManifest(ctx, deliveredIdx, queueSpirits, waitingIdx) {
+  const { pax } = ctx;
+  pax.deliveredNames = deliveredIdx.map((i) => SPIRITS[i]);
+  pax.delivered = deliveredIdx.length;
+  pax.queue = queueSpirits.map((i) => SPIRITS[i]);
+  pax.waitingSpawned = waitingIdx;
+}
+
 export function stageShot(name, seed, ctx) {
   const { state, hud, ferry, pax, director, river } = ctx;
   clearWorld(ctx);
@@ -55,28 +75,36 @@ export function stageShot(name, seed, ctx) {
   state.screen = 'play';
   state.paused = false;
   state.boostTime = 0; state.boostCooldown = 0; state.shake = 0;
+  state.chainTimer = 3.2;
 
   if (name === 'cover') {
-    // Babak 2, Wave 3: feri di tengah arus dengan 3 arwah, karang + pusaran dekat.
-    state.score = 1240; state.lives = 3; state.delivered = 4;
-    director.wave = 3; director.babak = 1;
+    // POSTER UTAMA — Babak 2, Wave 4: feri PENUH 4 arwah di tengah rantai
+    // NYARIS ×4, manifest 95/100, satu antar lagi menuju arwah ke-100.
+    state.score = 48720; state.best = 48720; state.lives = 2; state.delivered = 7;
+    state.rocksPassed = 23; state.grazes = 11; state.chain = 4; state.chainBest = 5; state.whirls = 3;
+    director.wave = 4; director.babak = 1;
     river.setBabak(1); ferry.babak = 1;
     ferry.x = -2;
+    stageManifest(ctx, [1, 2, 5, 7, 8, 10, 11], [9, 12], 1);
     boardAboard(ctx, SPIRITS[3], -1);   // Mbak Laras
     boardAboard(ctx, SPIRITS[0], 1);    // Mbah Wiryo
     boardAboard(ctx, SPIRITS[6], -1);   // Bang Jali
+    boardAboard(ctx, SPIRITS[4], 1);    // Ki Ageng
     placeRock(ctx, 2.5, -9, 101); placeRock(ctx, -6, -15, 102); placeRock(ctx, 5, -22, 103);
-    placeRock(ctx, -2, -30, 104);
+    placeRock(ctx, -2, -30, 104); placeRock(ctx, 7.5, -5, 105);
     placeWhirl(ctx, 6, -13);
-    placeDock(ctx, -1, -7, SPIRITS[1]); // Nyai Sarti menunggu di kiri
-    placeDock(ctx, 1, -20, null);
-    hud.event('Mbak Laras naik — sinden, suara terakhirnya. Tujuan: DERMAGA KANAN.');
+    placeDock(ctx, -1, -7, SPIRITS[9], 701);   // Bu Ratna menunggu di kiri + kerumunan
+    placeDock(ctx, 1, -20, null, 702);
+    hud.flashSticky('NYARIS BERUNTUN ×4! +1.000', 'gain');
+    hud.event('Feri PENUH — tarif ×2! Antar ke dermaga menyala; arwah ke-100 menunggu di seberang.');
   } else if (name === 'graze') {
-    // Feri PENUH 4 arwah, melintas nyaris menyentuh karang: bonus NYARIS menyala.
-    state.score = 2180; state.lives = 2; state.delivered = 6;
+    // Rantai maksimum: feri penuh menyisir karang kelima berturut-turut.
+    state.score = 31540; state.best = 48720; state.lives = 2; state.delivered = 6;
+    state.rocksPassed = 17; state.grazes = 9; state.chain = 5; state.chainBest = 5; state.whirls = 2;
     director.wave = 4; director.babak = 1;
     river.setBabak(1); ferry.babak = 1;
     ferry.x = 1.2;
+    stageManifest(ctx, [1, 2, 5, 7, 9, 10], [8, 11, 12], 1);
     boardAboard(ctx, SPIRITS[3], -1);
     boardAboard(ctx, SPIRITS[0], 1);
     boardAboard(ctx, SPIRITS[6], -1);
@@ -84,37 +112,43 @@ export function stageShot(name, seed, ctx) {
     placeRock(ctx, 3.8, -2.5, 201);      // karang di samping haluan — NYARIS
     placeRock(ctx, -5, -12, 202); placeRock(ctx, 6, -18, 203);
     placeWhirl(ctx, -7, -20);
-    placeDock(ctx, 1, -9, SPIRITS[8]);
-    hud.flashSticky('NYARIS! +25', 'gain');
+    placeDock(ctx, 1, -9, SPIRITS[8], 703);
+    hud.flashSticky('RANTAI NYARIS ×5! +1.250', 'gain');
     hud.event('Feri penuh 4 arwah — tarif ×2, tapi feri lebih lambat & lebar!');
   } else if (name === 'gorge') {
     // Babak 3, ngarai sempit, bulan nyaris tenggelam, manifest 99/100 menyala:
-    // SANG PENYEBERANG menunggu di dermaga kanan.
-    state.score = 3420; state.lives = 1; state.delivered = 11;
+    // SANG PENYEBERANG menunggu di dermaga kanan, menyala emas.
+    state.score = 96830; state.best = 96830; state.lives = 1; state.delivered = 11;
+    state.rocksPassed = 31; state.grazes = 14; state.chain = 2; state.chainBest = 5; state.whirls = 5;
     director.wave = 6; director.babak = 2;
     river.setBabak(2); ferry.babak = 2;
     state.time = 90;                    // malam sudah larut — bulan rendah
     river.moon.position.set(-26, 0, -95);
     river.moonHalo.position.set(-26, 0, -94.5);
     ferry.x = 0.4;
-    boardAboard(ctx, SPIRITS[2], 1);
+    stageManifest(ctx, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [12], 1);
+    boardAboard(ctx, SPIRITS[11], 1);   // Mbah Sarinem, antar terakhir sebelum puncak
     placeRock(ctx, -3.5, -8, 301); placeRock(ctx, 3.8, -14, 302);
     placeRock(ctx, -4, -22, 303); placeRock(ctx, 4.2, -28, 304);
     placeWhirl(ctx, 0, -20);
-    placeDock(ctx, 1, -6, SPIRITS[SPIRITS.length - 1]); // SANG PENYEBERANG
-    placeDock(ctx, -1, -16, null);
+    placeDock(ctx, 1, -6, SPIRITS[SPIRITS.length - 1], 704); // SANG PENYEBERANG
+    placeDock(ctx, -1, -16, null, 705);
     hud.event('MANIFEST 99/100 — arwah terakhir menunggu: SANG PENYEBERANG.');
   } else {
-    // 'over' (dan apa pun): GAME OVER dengan skor final.
-    state.score = 2870; state.best = 2870; state.lives = 0; state.delivered = 7;
-    director.wave = 4; director.babak = 1;
-    river.setBabak(1); ferry.babak = 1;
+    // 'over' (dan apa pun): GAME OVER dengan skor final + rincian statistik.
+    state.score = 58470; state.best = 96830; state.lives = 0; state.delivered = 9;
+    state.rocksPassed = 31; state.grazes = 14; state.chain = 0; state.chainBest = 5; state.whirls = 5;
+    director.wave = 5; director.babak = 2;
+    river.setBabak(2); ferry.babak = 2;
     state.screen = 'over';
     ferry.x = -1;
     ferry.group.rotation.z = 0.55;      // feri karam, miring
     ferry.group.position.y = -0.35;
-    placeRock(ctx, 1.5, -4, 401); placeRock(ctx, -5, -14, 402);
-    hud.showGameOver(state.score, state.best, 'TERTABRAK KARANG!', state.delivered);
+    stageManifest(ctx, [0, 1, 2, 3, 4, 5, 6, 7, 8], [9, 10, 11, 12], 0);
+    placeRock(ctx, 1.5, -4, 401); placeRock(ctx, -5, -14, 402); placeRock(ctx, 4, -24, 403);
+    hud.showGameOver(state.score, state.best, 'TERTABRAK KARANG!', state.delivered, {
+      rocks: state.rocksPassed, grazes: state.grazes, chain: state.chainBest, whirls: state.whirls,
+    });
   }
   ctx.syncHud();
   hud.setScore(state.score, state.best);

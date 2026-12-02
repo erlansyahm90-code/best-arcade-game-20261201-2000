@@ -22,7 +22,7 @@ const MAT = {
 
 function materials() {
   if (MAT.water) return MAT;
-  MAT.water = new THREE.MeshStandardMaterial({ color: 0x0d2f52, roughness: 0.55, metalness: 0.25, emissive: 0x0a2a4a, emissiveIntensity: 0.35 });
+  MAT.water = new THREE.MeshStandardMaterial({ color: 0x14406e, roughness: 0.55, metalness: 0.25, emissive: 0x0e3460, emissiveIntensity: 0.45 });
   MAT.bank = new THREE.MeshStandardMaterial({ color: 0x1d2b1a, roughness: 1 });
   MAT.bankTop = new THREE.MeshStandardMaterial({ color: 0x2c4426, roughness: 1 });
   MAT.rock = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.95, flatShading: true });
@@ -54,6 +54,20 @@ export function makeGhost(scale = 1, dim = false) {
   g.add(body, head, eL, eR);
   g.userData.baseY = 0;
   return g;
+}
+
+/**
+ * Kerumunan arwah redup yang ikut menunggu di dermaga (kedalaman adegan:
+ * dermaga yang hidup, bukan dermaga kosong). Dekoratif — arwah bernama
+ * tetap yang bercahaya terang di depan.
+ */
+export function addDockCrowd(dockGroup, count, seed) {
+  const r = rng(seed);
+  for (let i = 0; i < count; i++) {
+    const ghost = makeGhost(0.72 + r() * 0.2, true);
+    ghost.position.set(-1.4 + i * 1.15 + r() * 0.3, 0.35, 0.95);
+    dockGroup.add(ghost);
+  }
 }
 
 export class River {
@@ -118,6 +132,91 @@ export class River {
         scene.add(tree); this.banks.push(tree);
       }
     }
+    // --- Kepadatan tepi sungai: kampung arwah di kedua tebing ---
+    // Rumah panggung berjendela menyala, tiang lentera di bibir air, dan ilalang.
+    // Semuanya deterministik (rng tetap) dan statis: dunia yang mengalir hanyalah
+    // air + rintangan, tebing adalah panggungnya.
+    const dr = rng(97);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 9; i++) {
+        const house = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 3.0), m.wood);
+        body.position.y = 1.9;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(2.9, 1.5, 4), m.woodDark);
+        roof.position.y = 3.8; roof.rotation.y = Math.PI / 4;
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.9), m.lantern);
+        win.position.set(-side * 1.72, 2.0, 0.4);
+        win.rotation.y = -side * Math.PI / 2;
+        const stiltL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.6, 6), m.woodDark);
+        stiltL.position.set(-1.2, 0.6, -1.1);
+        const stiltR = stiltL.clone(); stiltR.position.x = 1.2;
+        house.add(body, roof, win, stiltL, stiltR);
+        house.position.set(side * (CFG.RIVER_HALF[0] + 5.5 + dr() * 11), 1.2, -108 + i * 15 + dr() * 7);
+        house.rotation.y = -side * (0.12 + dr() * 0.2);
+        scene.add(house); this.banks.push(house);
+      }
+      // Tiang lentera di bibir air: jalur cahaya yang menuntun mata ke hilir.
+      for (let i = 0; i < 12; i++) {
+        const post = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.4, 6), m.woodDark);
+        pole.position.y = 1.2;
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), m.lantern);
+        lamp.position.y = 2.5;
+        const glow = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.2 }));
+        glow.position.y = 2.5;
+        post.add(pole, lamp, glow);
+        post.position.set(side * (CFG.RIVER_HALF[0] + 1.1), 1.0, -104 + i * 10 + dr() * 4);
+        scene.add(post); this.banks.push(post);
+      }
+      // Ilalang di tepi air.
+      for (let i = 0; i < 26; i++) {
+        const reed = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1 + dr() * 0.9, 5),
+          new THREE.MeshStandardMaterial({ color: 0x2e5226, roughness: 1 }));
+        reed.position.set(side * (CFG.RIVER_HALF[0] - 0.4 + dr() * 0.7), 0.3, -105 + dr() * 125);
+        reed.rotation.z = side * (dr() * 0.25);
+        scene.add(reed); this.banks.push(reed);
+      }
+    }
+
+    // Lentera hanyut: cahaya kecil yang ikut mengalir bersama arus.
+    this.drifters = [];
+    const fr = rng(53);
+    for (let i = 0; i < 16; i++) {
+      const d = new THREE.Group();
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.16, 8), m.wood);
+      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), m.lantern);
+      flame.position.y = 0.22;
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.18 }));
+      glow.position.y = 0.22;
+      d.add(cup, flame, glow);
+      d.position.set((fr() - 0.5) * (CFG.RIVER_HALF[0] * 2 - 5), -0.18, -100 + fr() * 118);
+      d.userData.speed = 0.75 + fr() * 0.4;
+      this.drifters.push(d); scene.add(d);
+    }
+
+    // Pantulan bulan: jalur cahaya pucat di permukaan air.
+    const refl = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 90),
+      new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.06, fog: false }));
+    refl.rotation.x = -Math.PI / 2;
+    refl.position.set(-11, -0.26, -55);
+    scene.add(refl);
+
+    // Kunang-kunang di atas tebing.
+    const fGeo = new THREE.BufferGeometry();
+    const fPos = [];
+    const fg = rng(41);
+    for (let i = 0; i < 130; i++) {
+      const side = fg() < 0.5 ? -1 : 1;
+      fPos.push(side * (CFG.RIVER_HALF[0] + 1 + fg() * 16), 1.6 + fg() * 5, -105 + fg() * 125);
+    }
+    fGeo.setAttribute('position', new THREE.Float32BufferAttribute(fPos, 3));
+    this.fireflies = new THREE.Points(fGeo, new THREE.PointsMaterial({
+      color: 0xffd27a, size: 0.38, transparent: true, opacity: 0.85, fog: false,
+    }));
+    scene.add(this.fireflies);
+
     // Dinding ngarai babak 3 (disembunyikan sampai babak 3).
     this.gorgeWalls = [];
     for (const side of [-1, 1]) {
@@ -128,10 +227,10 @@ export class River {
     }
 
     // Cahaya: bulan (directional) + lentera feri (point, dipindah ferry.js).
-    const moonLight = new THREE.DirectionalLight(0xcfd8ff, 0.85);
+    const moonLight = new THREE.DirectionalLight(0xcfd8ff, 1.05);
     moonLight.position.set(-20, 30, -30);
     scene.add(moonLight);
-    scene.add(new THREE.AmbientLight(0x33415e, 0.9));
+    scene.add(new THREE.AmbientLight(0x46587a, 1.15));
     this.moonLight = moonLight;
   }
 
@@ -146,7 +245,7 @@ export class River {
     for (const wall of this.gorgeWalls) wall.visible = (i === 2);
     // Tebing mengikuti lebar sungai.
     this.banks.forEach((obj, idx) => {
-      if (obj.geometry.type === 'BoxGeometry' && obj.geometry.parameters.depth === 220) {
+      if (obj.geometry && obj.geometry.type === 'BoxGeometry' && obj.geometry.parameters.depth === 220) {
         const side = obj.position.x > 0 ? 1 : -1;
         obj.position.x = side * (half + 13);
       }
@@ -163,7 +262,10 @@ export class River {
     rock.rotation.set(r() * 3, r() * 3, r() * 3);
     const tip = new THREE.Mesh(new THREE.ConeGeometry(s * 0.55, s * 1.1, 6), m.rock);
     tip.position.y = s * 0.9;
-    g.add(rock, tip);
+    // Cincin busa di kaki karang: bahaya terbaca jelas dari jauh.
+    const foamRing = new THREE.Mesh(new THREE.TorusGeometry(s * 1.25, 0.13, 6, 20), m.foam);
+    foamRing.rotation.x = -Math.PI / 2; foamRing.position.y = 0.02;
+    g.add(rock, tip, foamRing);
     g.position.set(x, 0, z);
     g.userData = { kind: 'rock', radius: s * 1.05, grazed: false, seed };
     this.scene.add(g);
@@ -212,6 +314,20 @@ export class River {
   }
 
   update(dt, scroll, time) {
+    // Lentera hanyut ikut arus (sedikit lebih lambat dari rintangan).
+    for (const d of this.drifters) {
+      d.position.z += scroll * d.userData.speed * dt;
+      d.position.y = -0.18 + Math.sin(time * 1.6 + d.position.x) * 0.05;
+      if (d.position.z > 19) {
+        d.position.z = -102;
+        d.position.x = (Math.random() - 0.5) * (CFG.RIVER_HALF[this.babak] * 2 - 5);
+      }
+    }
+    // Kunang-kunang bergoyang pelan di atas tebing.
+    if (this.fireflies) {
+      this.fireflies.position.y = Math.sin(time * 0.6) * 0.35;
+      this.fireflies.position.x = Math.sin(time * 0.21) * 0.6;
+    }
     // Garis arus mengalir ke arah kamera mengikuti kecepatan dunia.
     for (const line of this.currents) {
       line.position.z += scroll * line.userData.speed * dt;

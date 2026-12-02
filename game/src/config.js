@@ -20,13 +20,14 @@ export const CFG = {
   BOOST_COOLDOWN: 4.0,              // detik
   // Nyawa & skor
   LIVES: 3,
-  SCORE_PICKUP: 10,
-  SCORE_DELIVERY: 50,
+  SCORE_PICKUP: 100,
+  SCORE_DELIVERY: 500,
   FULL_FERRY_MULT: 2,                // tarif berlipat saat feri penuh 4 arwah
-  SCORE_GRAZE: 25,                   // NYARIS: lewat <1 m dari karang tanpa menabrak
+  SCORE_GRAZE: 250,                   // NYARIS: lewat <1 m dari karang tanpa menabrak
   GRAZE_DIST: 3.1,                   // jarak pusat-ke-pusat yang masih dihitung nyaris
-  SCORE_WHIRL_EDGE: 15,             // memotong tepi pusaran = shortcut berbayar
-  WAVE_BONUS: 100,                   // bonus tiap wave naik
+  SCORE_WHIRL_EDGE: 150,
+  GRAZE_CHAIN_MAX: 5,                // rantai NYARIS beruntun melipat bonus (x1..x5), putus saat tertabrak             // memotong tepi pusaran = shortcut berbayar
+  WAVE_BONUS: 1000,                   // bonus tiap wave naik
   // Manifest: malam ini tinggal 12 arwah terakhir dari 100 (88 sudah diantar
   // sebelum permainan dimulai). Arwah ke-100 = SANG PENYEBERANG sendiri.
   MANIFEST_START: 88,

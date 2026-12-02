@@ -17,6 +17,7 @@ export class Passengers {
     }
     this.queue = pool.slice(0, CFG.SPIRITS_TO_WIN - 1).concat([SPIRITS[SPIRITS.length - 1]]);
     this.delivered = 0;            // arwah yang sudah sampai malam ini
+    this.deliveredNames = [];      // urutan arwah yang sudah diantar (untuk panel manifest HUD)
     this.aboard = [];              // { spirit, destSide } di atas feri
     this.waitingSpawned = 0;
   }
@@ -55,6 +56,7 @@ export class Passengers {
       }
     }
     this.delivered += out.length;
+    for (const s of out) this.deliveredNames.push(s);
     return out;
   }
 

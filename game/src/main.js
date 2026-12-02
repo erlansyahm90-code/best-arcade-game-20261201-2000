@@ -1,7 +1,7 @@
 // main.js — loop utama PENYEBERANG TERAKHIR: state machine, tabrakan, skor,
 // kamera, dan pengikat semua modul. Satu-satunya modul yang tahu urutan frame.
 import { CFG, BABAK } from './config.js';
-import { River } from './river.js';
+import { River, addDockCrowd } from './river.js';
 import { Ferry } from './ferry.js';
 import { Passengers } from './passengers.js';
 import { Director } from './waves.js';
@@ -42,6 +42,13 @@ const state = {
   boostCooldown: 0,
   shake: 0,
   time: 0,
+  // Buku besar risiko (dibaca panel ARUS & BAHAYA + layar game over).
+  rocksPassed: 0,
+  grazes: 0,
+  chain: 0,          // rantai NYARIS aktif (pengganda bonus graze)
+  chainBest: 0,
+  chainTimer: 0,     // sisa detik sebelum rantai putus
+  whirls: 0,
   endless: false,
   paused: false,
   frozen: false,        // mode ?shot=: dunia dibekukan untuk screenshot
@@ -77,12 +84,33 @@ function startGame(endless = false) {
   state.delivered = 0;
   state.speedFactor = 1.0;
   state.boostTime = 0; state.boostCooldown = 0;
+  state.rocksPassed = 0; state.grazes = 0;
+  state.chain = 0; state.chainBest = 0; state.chainTimer = 0; state.whirls = 0;
   state.shake = 0; state.endless = endless; state.paused = false;
   river.setBabak(0);
   ferry.babak = 0;
   hud.hideScreen();
   syncHud();
   hud.event('Antar arwah ke dermaga yang menyala — pelankan arus untuk merapat!');
+}
+
+const CHAIN_WINDOW = 4;   // detik untuk menyambung rantai NYARIS sebelum putus
+
+/** Baris panel MANIFEST: di feri -> menunggu -> antrean -> terakhir diantar. */
+function manifestRows() {
+  const rows = [];
+  for (const a of pax.aboard) rows.push({ name: a.spirit.name, story: a.spirit.story, status: 'aboard' });
+  const waiting = docks.filter((d) => d.userData.spirit).map((d) => d.userData.spirit);
+  for (const s of waiting) rows.push({ name: s.name, story: s.story, status: 'wait' });
+  let qi = pax.waitingSpawned;
+  while (rows.length < 6 && qi < pax.queue.length) {
+    const s = pax.queue[qi++];
+    if (!waiting.includes(s) && !pax.aboard.some((a) => a.spirit === s)) {
+      rows.push({ name: s.name, story: s.story, status: 'wait' });
+    }
+  }
+  for (const s of pax.deliveredNames.slice(-2)) rows.push({ name: s.name, story: s.story, status: 'done' });
+  return rows.slice(0, 8);
 }
 
 function syncHud() {
@@ -92,6 +120,13 @@ function syncHud() {
   hud.setManifest(state.delivered);
   hud.setAboard(pax.aboard.length);
   hud.setPassengers(pax.aboard);
+  hud.setChain(state.chain, state.chainTimer / CHAIN_WINDOW);
+  hud.setNight(state.delivered, director.babak);
+  hud.setManifestList(manifestRows(), state.delivered);
+  hud.setLedger({
+    rocks: state.rocksPassed, grazes: state.grazes, chain: state.chain,
+    whirls: state.whirls, full: pax.aboard.length >= CFG.MAX_ABOARD,
+  });
 }
 
 function addScore(n, label) {
@@ -104,7 +139,9 @@ function gameOver(cause) {
   state.screen = 'over';
   saveBest();
   audio.crash();
-  hud.showGameOver(state.score, state.best, cause, state.delivered);
+  hud.showGameOver(state.score, state.best, cause, state.delivered, {
+    rocks: state.rocksPassed, grazes: state.grazes, chain: state.chainBest, whirls: state.whirls,
+  });
 }
 
 function winEnding() {
@@ -128,6 +165,7 @@ function spawnWhirl(x, z) {
 function spawnDock(side) {
   const spirit = pax.takeNext();
   const g = river.createDock(side, CFG.SPAWN_Z);
+  addDockCrowd(g, 2, 5000 + Math.floor(Math.random() * 4000));
   if (spirit) {
     const ghost = Passengers.waitingGhost(spirit);
     ghost.position.set(-side * 1.6, 0.4, 0);
@@ -148,6 +186,7 @@ function spawnDock(side) {
 // ---- tabrakan & interaksi ----
 function hitFerry(cause) {
   if (ferry.invuln > 0 || state.screen !== 'play') return;
+  state.chain = 0; state.chainTimer = 0;   // tertabrak = rantai NYARIS putus
   state.lives -= 1;
   ferry.invuln = 2.0;
   state.shake = 0.7;
@@ -172,6 +211,12 @@ function updatePlay(dt) {
   }
   state.boostCooldown = Math.max(0, state.boostCooldown - dt);
   state.boostTime = Math.max(0, state.boostTime - dt);
+  // Rantai NYARIS meluruh: lewati karang berikutnya sebelum barnya habis.
+  if (state.chain > 0) {
+    state.chainTimer -= dt;
+    if (state.chainTimer <= 0) { state.chain = 0; state.chainTimer = 0; syncHud(); }
+    else hud.setChain(state.chain, state.chainTimer / CHAIN_WINDOW);
+  }
   const boosting = state.boostTime > 0;
   const scroll = CFG.SCROLL_BASE * state.speedFactor * (boosting ? CFG.BOOST_MULT : 1);
   hud.setSpeed(state.speedFactor * (boosting ? CFG.BOOST_MULT : 1), boosting);
@@ -235,8 +280,18 @@ function updatePlay(dt) {
     }
     if (!g.userData.grazed && d < CFG.GRAZE_DIST + g.userData.radius * 0.5 && d > rr && Math.abs(dz) < 6) {
       g.userData.grazed = true;
-      addScore(CFG.SCORE_GRAZE, `NYARIS! +${CFG.SCORE_GRAZE}`);
+      state.chain = Math.min(CFG.GRAZE_CHAIN_MAX, state.chain + 1);
+      state.chainBest = Math.max(state.chainBest, state.chain);
+      state.chainTimer = CHAIN_WINDOW;
+      state.grazes += 1;
+      addScore(CFG.SCORE_GRAZE * state.chain,
+        state.chain > 1 ? `NYARIS ×${state.chain}! +${CFG.SCORE_GRAZE * state.chain}` : `NYARIS! +${CFG.SCORE_GRAZE}`);
+      syncHud();
       audio.graze();
+    }
+    if (!g.userData.passed && g.position.z > ferry.z + 5) {
+      g.userData.passed = true;
+      state.rocksPassed += 1;
     }
   }
 
@@ -256,6 +311,7 @@ function updatePlay(dt) {
     }
     if (!g.userData.edgeBonus && d < 4.6 && d > g.userData.hurtRadius + 0.6 && Math.abs(dz) < 4) {
       g.userData.edgeBonus = true;
+      state.whirls += 1;
       addScore(CFG.SCORE_WHIRL_EDGE, `POTONG PUSARAN +${CFG.SCORE_WHIRL_EDGE}`);
       state.boostTime = Math.max(state.boostTime, 0.6);
       audio.whirl();
@@ -394,5 +450,5 @@ if (SHOT) {
 }
 
 // Untuk pengujian otomatis & debug: window.__lete
-window.__lete = { state, pax, director, ferry, startGame, version: '1.0.0' };
+window.__lete = { state, pax, director, ferry, rocks, whirls, docks, startGame, version: '2.0.0' };
 requestAnimationFrame(frame);
